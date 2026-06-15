@@ -234,7 +234,7 @@ test('section vide → ignoree', () => {
 test('Zero hardcode, tout via config', () => {
   assert.strictEqual(config.OCR.PARA_GAP_MULTIPLIER, 3.0);
   assert.strictEqual(config.OCR.COL_GAP_MULTIPLIER, 4.0);
-  assert.strictEqual(config.OCR.COL_GAP_MIN_ABS_RATIO, 0.08);
+  assert.strictEqual(config.OCR.COL_GAP_MIN_ABS_RATIO, 0.05);
   assert.strictEqual(config.OCR.COL_HIST_BIN_SIZE, 10);
   assert.strictEqual(config.OCR.LINE_GROUP_THRESHOLD, 0.02);
 });

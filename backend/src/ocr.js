@@ -6,6 +6,9 @@ const { applyCorrections } = require('./ocr-corrections');
 
 let tessWorker = null;
 
+// Module-level constants
+const AMOUNT_RE = /^[$€£]?\d{1,3}([ ,.]\d{3})*([.,]\d{2})?[$€£]?$/;
+
 // PSM fallback detection at module load (once)
 const TESSDATA_PATHS = [
   '/usr/share/tesseract-ocr/5/tessdata/osd.traineddata',
@@ -247,10 +250,14 @@ function reconstructLines(words, imgH) {
   const lineThreshold = imgH * config.OCR.LINE_GROUP_THRESHOLD;
   const lines = [];
   let currentLine = [];
-  let lastY = -1;
+
+  const medianY = (line) => {
+    const ys = line.map(w => w.bbox.y).sort((a, b) => a - b);
+    return ys[Math.floor(ys.length / 2)];
+  };
 
   for (const w of sorted) {
-    if (lastY < 0 || Math.abs(w.bbox.y - lastY) > lineThreshold) {
+    if (currentLine.length === 0 || Math.abs(w.bbox.y - medianY(currentLine)) > lineThreshold) {
       if (currentLine.length > 0) {
         currentLine.sort((a, b) => a.bbox.x - b.bbox.x);
         lines.push(currentLine);
@@ -258,7 +265,6 @@ function reconstructLines(words, imgH) {
       currentLine = [];
     }
     currentLine.push(w);
-    lastY = w.bbox.y;
   }
   if (currentLine.length > 0) {
     currentLine.sort((a, b) => a.bbox.x - b.bbox.x);
@@ -274,9 +280,9 @@ function buildLineObjects(lines, imgW, imgH, blockZone) {
     lineWords.sort((a, b) => a.bbox.x - b.bbox.x);
     const first = lineWords[0];
     const last = lineWords[lineWords.length - 1];
-    const cx = (last.bbox.x + last.bbox.w) / 2;
     const cy = first.bbox.y + first.bbox.h / 2;
     const lineW = (last.bbox.x + last.bbox.w) - first.bbox.x;
+    const cx = first.bbox.x + lineW / 2;
 
     const totalChars = lineWords.reduce((s, w) => s + w.text.length, 0);
     const avgCharWidth = totalChars > 0 ? lineW / totalChars : 0;
@@ -284,13 +290,19 @@ function buildLineObjects(lines, imgW, imgH, blockZone) {
     const parts = [];
     for (let i = 0; i < lineWords.length; i++) {
       const w = lineWords[i];
-      const txt = w.confidence < config.OCR.DOUBTFUL_THRESHOLD ? '[?' + w.text + '?]' : w.text;
+      const txt = w.confidence < config.OCR.DOUBTFUL_THRESHOLD
+        ? (w.alternatives && w.alternatives.length > 0
+          ? '[?' + w.text + '|' + w.alternatives.join('|') + '?]'
+          : '[?' + w.text + '?]')
+        : w.text;
       if (i > 0) {
         const prev = lineWords[i - 1];
         const prevEnd = prev.bbox.x + prev.bbox.w;
         const gap = w.bbox.x - prevEnd;
         const gapThreshold = avgCharWidth * config.OCR.COLUMN_GAP_MULTIPLIER;
-        parts.push(gap > gapThreshold ? ' | ' : ' ');
+        const isAmount = (t) => AMOUNT_RE.test(t) && /\d/.test(t);
+        const forceAmountSep = isAmount(prev.text) && isAmount(w.text);
+        parts.push(gap > gapThreshold || forceAmountSep ? ' | ' : ' ');
       }
       parts.push(txt);
     }
@@ -362,6 +374,10 @@ async function runOcr(buffer, preprocess = true) {
               w: Math.round(w.bbox.x1 - w.bbox.x0),
               h: Math.round(w.bbox.y1 - w.bbox.y0),
             },
+            alternatives: (w.choices || [])
+              .filter(c => c.text !== w.text)
+              .slice(0, 2)
+              .map(c => c.text),
           });
         }
       }
@@ -383,6 +399,7 @@ async function runOcr(buffer, preprocess = true) {
     return {
       raw_text: data.text || '',
       zoned_text: '',
+      llm_text: '',
       lines: [],
       blocks: [],
       words: [],
@@ -456,9 +473,11 @@ async function runOcr(buffer, preprocess = true) {
     .filter(w => w.confidence < config.OCR.DOUBTFUL_THRESHOLD)
     .map(w => ({ text: w.text, confidence: w.confidence, bbox: w.bbox }));
 
+  // llm_text = format canonique pour le LLM. raw_text conservé pour debug uniquement.
   return {
     raw_text: rawText,
     zoned_text: zonedText,
+    llm_text: zonedText,
     lines: allLines,
     blocks: processedBlocks,
     words: allWords,
