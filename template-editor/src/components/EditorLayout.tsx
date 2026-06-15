@@ -13,6 +13,9 @@ import Sidebar from './Sidebar/Sidebar'
 import Canvas from './Canvas/Canvas'
 import Inspector from './Inspector/Inspector'
 import Toolbar from './Toolbar/Toolbar'
+import Toast, { ToastMessage } from './Toast'
+
+let toastId = 0
 
 export default function EditorLayout() {
   const {
@@ -36,14 +39,25 @@ export default function EditorLayout() {
 
   const canvasRef = useRef<HTMLDivElement>(null)
   const [activeField, setActiveField] = useState<FieldDefinition | null>(null)
+  const [toasts, setToasts] = useState<ToastMessage[]>([])
+
+  const addToast = useCallback((type: ToastMessage['type'], message: string) => {
+    const id = String(++toastId)
+    setToasts((prev) => [...prev, { id, type, message }])
+  }, [])
+
+  const removeToast = useCallback((id: string) => {
+    setToasts((prev) => prev.filter((t) => t.id !== id))
+  }, [])
 
   const { handleDragStart, handleDragMove, handleDragEnd } = useDragFromSidebar({
     canvasRef,
     onDrop: useCallback(
       (field: FieldDefinition, x: number, y: number) => {
         addZone(field, x, y)
+        addToast('success', `Zone « ${field.label} » ajoutée`)
       },
-      [addZone]
+      [addZone, addToast]
     ),
   })
 
@@ -69,8 +83,18 @@ export default function EditorLayout() {
     [handleDragEnd]
   )
 
+  const handleReset = useCallback(() => {
+    resetTemplate()
+    addToast('info', 'Template réinitialisé')
+  }, [resetTemplate, addToast])
+
+  const handleSendSuccess = useCallback(() => {
+    addToast('success', 'Template envoyé à n8n avec succès ! Réinitialisation...')
+    setTimeout(() => resetTemplate(), 1500)
+  }, [addToast, resetTemplate])
+
   return (
-    <div className="flex flex-col h-screen bg-gray-100 selection:bg-blue-200">
+    <div className="flex flex-col h-screen bg-gradient-to-br from-gray-50 to-gray-100 selection:bg-blue-200">
       <Toolbar
         zones={zones}
         backgroundImage={backgroundImage}
@@ -80,7 +104,9 @@ export default function EditorLayout() {
         onBackgroundUpload={handleBackgroundUpload}
         onClearBackground={clearBackground}
         onBackgroundOpacityChange={setBackgroundOpacity}
-        onReset={resetTemplate}
+        onReset={handleReset}
+        onSendSuccess={handleSendSuccess}
+        onToast={addToast}
       />
       <DndContext
         sensors={sensors}
@@ -105,7 +131,12 @@ export default function EditorLayout() {
             onUpdate={(updates) =>
               selectedZone && updateZone(selectedZone.id, updates)
             }
-            onRemove={() => selectedZone && removeZone(selectedZone.id)}
+            onRemove={() => {
+              if (selectedZone) {
+                removeZone(selectedZone.id)
+                addToast('info', 'Zone supprimée')
+              }
+            }}
           />
         </div>
         <DragOverlay>
@@ -116,6 +147,7 @@ export default function EditorLayout() {
           )}
         </DragOverlay>
       </DndContext>
+      <Toast toasts={toasts} onRemove={removeToast} />
     </div>
   )
 }

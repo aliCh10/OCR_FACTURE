@@ -2,6 +2,7 @@ import { useRef, useState } from 'react'
 import { Zone } from '../../types'
 import { exportTemplateJSON, downloadJSON } from '../../utils/export'
 import { API_BASE_URL } from '../../constants'
+import { ToastMessage } from '../Toast'
 
 interface ToolbarProps {
   zones: Zone[]
@@ -13,6 +14,8 @@ interface ToolbarProps {
   onClearBackground: () => void
   onBackgroundOpacityChange: (opacity: number) => void
   onReset: () => void
+  onSendSuccess: () => void
+  onToast: (type: ToastMessage['type'], message: string) => void
 }
 
 export default function Toolbar({
@@ -25,6 +28,8 @@ export default function Toolbar({
   onClearBackground,
   onBackgroundOpacityChange,
   onReset,
+  onSendSuccess,
+  onToast,
 }: ToolbarProps) {
   const fileInputRef = useRef<HTMLInputElement>(null)
   const [loading, setLoading] = useState(false)
@@ -32,7 +37,6 @@ export default function Toolbar({
   const [showWebhook, setShowWebhook] = useState(false)
   const [webhookUrl, setWebhookUrl] = useState(() => localStorage.getItem('n8nWebhookUrl') || '')
   const [sending, setSending] = useState(false)
-  const [sendResult, setSendResult] = useState<string | null>(null)
 
   const updateWebhookUrl = (url: string) => {
     setWebhookUrl(url)
@@ -41,15 +45,14 @@ export default function Toolbar({
 
   const handleSendToN8n = async () => {
     if (!webhookUrl) {
-      setSendResult('❌ Configurez l\'URL du webhook')
+      onToast('error', 'Configurez l\'URL du webhook')
       return
     }
     if (!backgroundImage) {
-      setSendResult('❌ Importez une facture d\'abord')
+      onToast('error', 'Importez une facture d\'abord')
       return
     }
     setSending(true)
-    setSendResult(null)
     try {
       const base64 = backgroundImage.replace(/^data:image\/\w+;base64,/, '')
       const payload = {
@@ -72,9 +75,9 @@ export default function Toolbar({
         body: JSON.stringify({ webhookUrl, payload }),
       })
       if (!res.ok) throw new Error(`Erreur ${res.status}: ${res.statusText}`)
-      setSendResult('✅ Envoyé à n8n')
+      onSendSuccess()
     } catch (err: any) {
-      setSendResult(`❌ ${err.message}`)
+      onToast('error', err.message)
     } finally {
       setSending(false)
     }
@@ -85,7 +88,6 @@ export default function Toolbar({
     if (!file) return
     setLoading(true)
     setError(null)
-    console.log('[Upload] Fichier:', file.name, (file.size / 1024).toFixed(1) + 'KB')
     try {
       const formData = new FormData()
       formData.append('image', file)
@@ -93,20 +95,18 @@ export default function Toolbar({
         method: 'POST',
         body: formData,
       })
-      console.log('[Upload] Réponse status:', res.status)
       if (!res.ok) throw new Error(`Erreur ${res.status}: ${res.statusText}`)
       const data = await res.json()
-      console.log('[Upload] cropDetected:', data.cropDetected, '| pipeline:', data.pipeline)
-      console.log('[Upload] processed:', ((data.size?.processed || 0) / 1024).toFixed(1) + 'KB')
       if (!data.dataUri) throw new Error("Réponse API invalide")
       onBackgroundUpload(data.dataUri, data.imageWidth, data.imageHeight)
-      console.log('[Upload] Image appliquée au canvas |', data.imageWidth + 'x' + data.imageHeight)
+      onToast('success', 'Facture importée avec succès')
     } catch (err: any) {
-      console.error('[Upload] Erreur:', err.message)
       if (err.message === 'Failed to fetch' || err.message?.includes('NetworkError')) {
         setError('Backend indisponible — lancer "cd backend && npm start"')
+        onToast('error', 'Backend indisponible')
       } else {
         setError(err.message)
+        onToast('error', err.message)
       }
     } finally {
       setLoading(false)
@@ -116,21 +116,32 @@ export default function Toolbar({
   const handleExport = () => {
     const json = exportTemplateJSON(zones, imageWidth, imageHeight, backgroundOpacity)
     downloadJSON(json)
+    onToast('success', 'Template exporté')
+  }
+
+  const handleResetWithConfirm = () => {
+    if (zones.length === 0) {
+      onReset()
+      return
+    }
+    if (window.confirm('Réinitialiser le template ? Toutes les zones seront supprimées.')) {
+      onReset()
+    }
   }
 
   return (
-    <div className="bg-white border-b border-gray-200 px-4 py-2 flex items-center gap-3 flex-wrap">
-      <span className="text-gray-700 font-semibold text-sm mr-1">
-        ✦ Template Editor
+    <div className="bg-white border-b border-gray-200 px-4 py-2.5 flex items-center gap-2.5 flex-wrap shadow-sm">
+      <span className="text-gray-800 font-bold text-sm tracking-tight mr-1">
+        <span className="text-blue-600">✦</span> Studio Facture
       </span>
 
-      <div className="h-5 w-px bg-gray-300" />
+      <div className="h-5 w-px bg-gray-200" />
 
-      <span className="text-xs text-gray-500">
+      <span className="inline-flex items-center gap-1 text-xs font-medium text-gray-500 bg-gray-100 rounded-full px-2.5 py-0.5">
         {zones.length} zone{zones.length !== 1 ? 's' : ''}
       </span>
 
-      <div className="h-5 w-px bg-gray-300" />
+      <div className="h-5 w-px bg-gray-200" />
 
       <input
         ref={fileInputRef}
@@ -142,22 +153,33 @@ export default function Toolbar({
       />
       <button
         onClick={() => !loading && fileInputRef.current?.click()}
-        className={`text-xs px-2.5 py-1 rounded transition-colors ${
+        className={`inline-flex items-center gap-1.5 text-xs px-3 py-1.5 rounded-lg transition-all duration-150 font-medium ${
           loading
-            ? 'bg-gray-200 text-gray-400 cursor-not-allowed'
-            : 'bg-gray-100 hover:bg-gray-200'
+            ? 'bg-gray-100 text-gray-400 cursor-not-allowed'
+            : 'bg-gray-100 hover:bg-gray-200 text-gray-700 hover:shadow-sm active:scale-[0.97]'
         }`}
         disabled={loading}
       >
-        {loading
-          ? <><span className="animate-spin inline-block w-3 h-3 border-2 border-gray-500 border-t-transparent rounded-full mr-1.5 align-middle" /> Traitement...</>
-          : backgroundImage
-            ? 'Changer de facture'
-            : 'Importer une facture'}
+        {loading ? (
+          <>
+            <span className="animate-spin inline-block w-3 h-3 border-2 border-gray-400 border-t-transparent rounded-full" />
+            Traitement...
+          </>
+        ) : backgroundImage ? (
+          <>
+            <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" /></svg>
+            Changer
+          </>
+        ) : (
+          <>
+            <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" /></svg>
+            Importer
+          </>
+        )}
       </button>
 
       {error && (
-        <span className="text-xs text-red-600 bg-red-50 px-2 py-1 rounded">
+        <span className="text-xs text-red-700 bg-red-50 border border-red-200 px-2.5 py-1 rounded-lg">
           {error}
         </span>
       )}
@@ -166,12 +188,13 @@ export default function Toolbar({
         <>
           <button
             onClick={onClearBackground}
-            className="text-xs px-2.5 py-1 bg-red-50 hover:bg-red-100 text-red-600 rounded transition-colors"
+            className="inline-flex items-center gap-1 text-xs px-2.5 py-1.5 bg-red-50 hover:bg-red-100 text-red-600 rounded-lg transition-all duration-150 hover:shadow-sm active:scale-[0.97] font-medium"
           >
-            Suppr. fond
+            <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" /></svg>
+            Fond
           </button>
           <div className="flex items-center gap-1.5 text-xs text-gray-500">
-            <span>Opacité</span>
+            <span className="font-medium">Opacité</span>
             <input
               type="range"
               min={5}
@@ -180,69 +203,82 @@ export default function Toolbar({
               onChange={(e) =>
                 onBackgroundOpacityChange(parseInt(e.target.value))
               }
-              className="w-16 h-1 accent-blue-500"
+              className="w-16 h-1 accent-blue-500 cursor-pointer"
             />
-            <span className="w-7 text-right">{backgroundOpacity}%</span>
+            <span className="w-7 text-right tabular-nums">{backgroundOpacity}%</span>
           </div>
         </>
       )}
 
-      <button
-        onClick={() => setShowWebhook(!showWebhook)}
-        className={`text-xs px-2 py-1 rounded transition-colors ${
-          webhookUrl ? 'text-green-700 bg-green-50 hover:bg-green-100' : 'text-gray-500 bg-gray-100 hover:bg-gray-200'
-        }`}
-        title="Configurer le webhook n8n"
-      >
-        ⚙
-      </button>
-
-      {showWebhook && (
-        <div className="w-full flex items-center gap-2 px-1 py-1.5">
-          <span className="text-xs text-gray-500 whitespace-nowrap">Webhook n8n :</span>
-          <input
-            type="url"
-            value={webhookUrl}
-            onChange={(e) => updateWebhookUrl(e.target.value)}
-            placeholder="https://votre-app.n8n.cloud/webhook/..."
-            className="flex-1 border border-gray-300 rounded px-2 py-1 text-xs focus:outline-none focus:ring-1 focus:ring-blue-500"
-          />
-        </div>
-      )}
-
-      <button
-        onClick={handleSendToN8n}
-        disabled={sending || !backgroundImage}
-        className={`text-xs px-2.5 py-1 rounded transition-colors font-medium ${
-          sending
-            ? 'bg-gray-200 text-gray-400 cursor-not-allowed'
-            : 'bg-green-600 hover:bg-green-700 text-white'
-        }`}
-      >
-        {sending ? 'Envoi...' : 'Envoyer à n8n'}
-      </button>
-
-      {sendResult && (
-        <span className={`text-xs px-2 py-1 rounded ${sendResult.startsWith('✅') ? 'text-green-700 bg-green-50' : 'text-red-600 bg-red-50'}`}>
-          {sendResult}
-        </span>
-      )}
-
-      <button
-        onClick={handleExport}
-        className="text-xs px-2.5 py-1 bg-blue-600 hover:bg-blue-700 text-white rounded transition-colors font-medium"
-      >
-        Exporter
-      </button>
-
-      {zones.length > 0 && (
+      <div className="ml-auto flex items-center gap-2">
         <button
-          onClick={onReset}
-          className="text-xs px-2.5 py-1 bg-orange-50 hover:bg-orange-100 text-orange-600 rounded transition-colors"
+          onClick={() => setShowWebhook(!showWebhook)}
+          className={`inline-flex items-center gap-1 text-xs px-2.5 py-1.5 rounded-lg transition-all duration-150 font-medium ${
+            webhookUrl
+              ? 'text-green-700 bg-green-50 hover:bg-green-100 border border-green-200'
+              : 'text-gray-500 bg-gray-100 hover:bg-gray-200 border border-transparent'
+          }`}
+          title="Configurer le webhook n8n"
         >
-          Réinitialiser
+          <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M13.828 10.172a4 4 0 00-5.656 0l-4 4a4 4 0 105.656 5.656l1.102-1.101m-.758-4.899a4 4 0 005.656 0l4-4a4 4 0 00-5.656-5.656l-1.1 1.1" /></svg>
+          n8n
         </button>
-      )}
+
+        <button
+          onClick={handleSendToN8n}
+          disabled={sending || !backgroundImage}
+          className={`inline-flex items-center gap-1.5 text-xs px-3 py-1.5 rounded-lg transition-all duration-150 font-medium ${
+            sending
+              ? 'bg-gray-200 text-gray-400 cursor-not-allowed'
+              : 'bg-green-600 hover:bg-green-700 text-white hover:shadow-md active:scale-[0.97]'
+          }`}
+        >
+          {sending ? (
+            <>
+              <span className="animate-spin inline-block w-3 h-3 border-2 border-white border-t-transparent rounded-full" />
+              Envoi...
+            </>
+          ) : (
+            <>
+              <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M12 19l9 2-9-18-9 18 9-2zm0 0v-8" /></svg>
+              Envoyer
+            </>
+          )}
+        </button>
+
+        {showWebhook && (
+          <div className="absolute top-full left-0 right-0 mt-1 mx-4 z-50 animate-fade-in">
+            <div className="bg-white border border-gray-200 rounded-xl shadow-xl p-3 flex items-center gap-2">
+              <span className="text-xs text-gray-500 font-medium whitespace-nowrap">Webhook n8n :</span>
+              <input
+                type="url"
+                value={webhookUrl}
+                onChange={(e) => updateWebhookUrl(e.target.value)}
+                placeholder="https://votre-app.n8n.cloud/webhook/..."
+                className="flex-1 border border-gray-300 rounded-lg px-3 py-1.5 text-xs focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition-shadow"
+              />
+            </div>
+          </div>
+        )}
+
+        <button
+          onClick={handleExport}
+          className="inline-flex items-center gap-1.5 text-xs px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white font-medium transition-all duration-150 hover:shadow-md active:scale-[0.97]"
+        >
+          <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" /></svg>
+          Exporter
+        </button>
+
+        {zones.length > 0 && (
+          <button
+            onClick={handleResetWithConfirm}
+            className="inline-flex items-center gap-1 text-xs px-2.5 py-1.5 rounded-lg bg-orange-50 hover:bg-orange-100 text-orange-600 font-medium transition-all duration-150 hover:shadow-sm active:scale-[0.97]"
+          >
+            <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" /></svg>
+            Reset
+          </button>
+        )}
+      </div>
     </div>
   )
 }

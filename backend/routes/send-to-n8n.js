@@ -27,7 +27,10 @@ module.exports = function (app) {
       res.json({ success: true, data });
     } catch (err) {
       console.error('[N8N] Erreur:', err.message);
-      res.status(500).json({ error: err.message });
+      if (err.cause) {
+        console.error('[N8N] Cause:', err.cause.code || err.cause.message || err.cause);
+      }
+      res.status(500).json({ error: err.message, cause: err.cause?.code || err.cause?.message });
     }
   });
 };

@@ -37,13 +37,32 @@ export default function Canvas({
   )
 
   return (
-    <div className="flex-1 flex items-start justify-center overflow-auto p-4 bg-gray-200">
+    <div className="flex-1 flex items-start justify-center overflow-auto p-6 bg-gradient-to-br from-gray-200 to-gray-300">
+      {!backgroundImage && (
+        <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
+          <div className="text-center text-gray-300">
+            <svg className="w-16 h-16 mx-auto mb-3 opacity-50" fill="none" stroke="currentColor" strokeWidth={1} viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" />
+            </svg>
+            <p className="text-sm font-medium">Importer une facture</p>
+            <p className="text-xs mt-1">pour commencer</p>
+          </div>
+        </div>
+      )}
+
       <div
         ref={setCombinedRef}
-        className={`relative bg-white shadow-xl transition-shadow ${
-          isOver ? 'shadow-2xl ring-2 ring-blue-400' : ''
+        className={`relative bg-white rounded-sm overflow-hidden transition-all duration-200 ${
+          isOver ? 'ring-2 ring-blue-400 shadow-2xl' : 'shadow-xl'
         }`}
-        style={{ width: CANVAS_WIDTH_PX, height: CANVAS_HEIGHT_PX }}
+        style={{
+          width: CANVAS_WIDTH_PX,
+          height: CANVAS_HEIGHT_PX,
+          backgroundImage: !backgroundImage
+            ? 'radial-gradient(circle, #e5e7eb 1px, transparent 1px)'
+            : undefined,
+          backgroundSize: '20px 20px',
+        }}
         onClick={() => onSelectZone(null)}
       >
         {backgroundImage && (

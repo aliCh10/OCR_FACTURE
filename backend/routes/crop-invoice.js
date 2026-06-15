@@ -98,7 +98,8 @@ module.exports = function (app, upload) {
         outputBuffer = await buildPipeline(true).toBuffer();
       } catch (pipelineErr) {
         if (cropAttempted) {
-          console.log('[CROP] ⚠️ Extract échoué au toBuffer, fallback sans crop');
+          console.log('[CROP] ⚠️ Extract échoué au toBuffer, fallback sans crop:', pipelineErr.message);
+          console.debug('[CROP] Stack:', pipelineErr.stack);
           cropResult = null;
           outputBuffer = await buildPipeline(false).toBuffer();
         } else {
