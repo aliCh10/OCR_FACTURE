@@ -404,6 +404,7 @@ async function runOcr(buffer, preprocess = true) {
       blocks: [],
       words: [],
       low_confidence_list: [],
+      low_confidence_words: [],
       image: { width: imgW, height: imgH },
       duration_ms: durationMs,
       warning: 'Aucun texte détecté — image illisible ou vide',
@@ -473,6 +474,10 @@ async function runOcr(buffer, preprocess = true) {
     .filter(w => w.confidence < config.OCR.DOUBTFUL_THRESHOLD)
     .map(w => ({ text: w.text, confidence: w.confidence, bbox: w.bbox }));
 
+  const lowConfWords = allWords
+    .filter(w => w.confidence < config.OCR.DOUBTFUL_THRESHOLD)
+    .map(w => ({ word: w.text, confidence: w.confidence, alternatives: w.alternatives, bbox: w.bbox }));
+
   // llm_text = format canonique pour le LLM. raw_text conservé pour debug uniquement.
   return {
     raw_text: rawText,
@@ -482,6 +487,7 @@ async function runOcr(buffer, preprocess = true) {
     blocks: processedBlocks,
     words: allWords,
     low_confidence_list: lowConfList,
+    low_confidence_words: lowConfWords,
     image: { width: imgW, height: imgH },
     duration_ms: durationMs,
   };

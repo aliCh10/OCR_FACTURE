@@ -132,6 +132,30 @@ curl -X POST http://localhost:3000/crop-invoice \
 
 > **Note :** le paramètre `mode=detect` a été supprimé. Utilisez `/crop-invoice` pour la détection automatique.
 
+### Champ OCR : `low_confidence_words`
+
+Quand l'OCR est activé (`ocr=true` sur `/crop-invoice` ou via `/ocr-base64`), la réponse JSON inclut un tableau `low_confidence_words` listant les mots dont la confiance Tesseract est inférieure au seuil (`OCR_DOUBTFUL_THRESHOLD`, défaut 75 %) :
+
+```json
+"low_confidence_words": [
+  {
+    "word": "5O,OO",
+    "confidence": 62,
+    "alternatives": ["50,00", "5Q,OO"],
+    "bbox": { "x": 400, "y": 850, "w": 120, "h": 20 }
+  }
+]
+```
+
+| Champ | Description |
+|-------|-------------|
+| `word` | Texte du mot (après corrections éventuelles) |
+| `confidence` | Score de confiance Tesseract (0-100) |
+| `alternatives` | Liste des choix alternatifs proposés par Tesseract (max 2) |
+| `bbox` | Position du mot dans l'image : `x`, `y`, `w`, `h` (pixels) |
+
+Ce champ est **additif** — il n'affecte pas les champs existants.
+
 ## Utilisation depuis n8n
 
 ### POST /process-invoice

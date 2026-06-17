@@ -130,7 +130,7 @@ export default function Toolbar({
   }
 
   return (
-    <div className="bg-white border-b border-gray-200 px-4 py-2.5 flex items-center gap-2.5 flex-wrap shadow-sm">
+    <div className="bg-white border-b border-gray-200 px-4 py-2.5 flex items-center gap-2.5 flex-wrap shadow-sm relative">
       <span className="text-gray-800 font-bold text-sm tracking-tight mr-1">
         <span className="text-blue-600">✦</span> Studio Facture
       </span>
